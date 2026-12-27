@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Configurar Leandro Informática TV</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(160deg, #061a33, #0a2e5c);
+    color: #fff; min-height: 100vh;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  .logo-card {
+    background: #fff; border: 3px solid #d81f26; border-radius: 16px;
+    padding: 12px; text-align: center; margin-bottom: 16px;
+  }
+  .logo-card img { max-width: 100%; max-height: 130px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; text-align: center; }
+  .sub { color: #c7ddf5; text-align: center; margin: 0 0 18px; font-size: 15px; }
+  .card {
+    background: #0e3a6e; border: 1px solid #155a9e; border-radius: 16px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 15px; }
+  label:first-child { margin-top: 0; }
+  input {
+    width: 100%; padding: 13px; font-size: 16px; border-radius: 10px;
+    border: 2px solid #155a9e; background: #061a33; color: #fff;
+  }
+  input:focus { outline: none; border-color: #d81f26; }
+  .tabs { display: flex; gap: 10px; margin-bottom: 4px; }
+  .tab {
+    flex: 1; padding: 13px; font-size: 16px; font-weight: 700;
+    border-radius: 10px; border: 2px solid #155a9e;
+    background: #061a33; color: #c7ddf5; cursor: pointer;
+  }
+  .tab.active { background: #d81f26; border-color: #d81f26; color: #fff; }
+  .send {
+    width: 100%; padding: 16px; font-size: 18px; font-weight: 800;
+    border: none; border-radius: 12px; background: #d81f26; color: #fff;
+    cursor: pointer; margin-top: 18px;
+  }
+  .send:disabled { opacity: .55; cursor: wait; }
+  .status { margin-top: 14px; font-size: 15px; line-height: 1.45; }
+  .status.ok { color: #7be495; }
+  .status.err { color: #ffb3b8; }
+  .hint { color: #c7ddf5; font-size: 13.5px; line-height: 1.5; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo-card"><img src="logo-fundo-branco.png" alt="Leandro Informática &amp; Consultoria"></div>
+  <h1>Configurar o aplicativo</h1>
+  <p class="sub">Envie a lista ou os dados da API para a TV/celular de qualquer lugar, sem precisar estar no mesmo Wi-Fi.</p>
+
+  <div class="card">
+    <label for="code">Código mostrado na tela do aplicativo</label>
+    <input id="code" type="text" autocomplete="off" autocapitalize="characters"
+           spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
+    <p class="hint">Se você escaneou o QR code, o código já vem preenchido. Ele vale por 15 minutos e só pode ser usado uma vez.</p>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" id="tab-m3u">Link da lista</button>
+      <button type="button" class="tab" id="tab-api">API do painel</button>
+    </div>
+
+    <div id="pane-m3u">
+      <label for="url">Link da lista (M3U/M3U8)</label>
+      <input id="url" type="url" autocomplete="off" spellcheck="false"
+             placeholder="http://…/lista.m3u8">
+    </div>
+
+    <div id="pane-api" class="hidden">
+      <label for="server">Servidor</label>
+      <input id="server" type="url" autocomplete="off" spellcheck="false"
+             placeholder="http://painel.exemplo:8080">
+      <label for="username">Usuário</label>
+      <input id="username" type="text" autocomplete="off" spellcheck="false">
+      <label for="password">Senha</label>
+      <input id="password" type="password" autocomplete="off">
+    </div>
+
+    <button type="button" class="send" id="send">Enviar para o aplicativo</button>
+    <div class="status" id="status" aria-live="polite"></div>
+  </div>
+
+  <p class="hint">🔒 A configuração é criptografada aqui no seu navegador, com a chave do código, e só o aplicativo consegue ler. Nem esta página nem o serviço de entrega enxergam sua lista ou senha. O aplicativo é só um reprodutor: nenhum canal ou lista vem incluso.</p>
+  <p class="hint">Suporte: <a href="https://wa.me/5521970542015" style="color:#fff">(21) 97054-2015</a></p>
+</div>
+
+<script>
+"use strict";
+// Configuração remota do Leandro Informática TV.
+// O código secreto vem no fragmento (#c=...) do QR code — fragmento
+// nunca é enviado ao servidor da página. Dele derivamos o tópico
+// temporário e a chave AES-256 (mesma derivação do aplicativo):
+//   tópico = "litv-" + sha256("litv-topic:" + código)[0..32 hex]
+//   chave  = sha256("litv-key:" + código)
+// O conteúdo vai criptografado (AES-GCM) para brokers MQTT públicos
+// (ponte gratuita, sem conta), como mensagem retained no tópico;
+// só o aplicativo, com o mesmo código, consegue ler. (O ntfy.sh não
+// serve: desde dez/2026 ele bloqueia publicar de outros sites.)
+var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+var mode = "m3u";
+
+function $(id) { return document.getElementById(id); }
+
+function normalizeCode(typed) {
+  var out = "";
+  var s = (typed || "").toUpperCase();
+  for (var i = 0; i < s.length; i++) {
+    var c = s[i];
+    if (c === "O") c = "0";
+    else if (c === "I" || c === "L") c = "1";
+    if (ALPHABET.indexOf(c) >= 0) out += c;
+  }
+  return out.length === 20 ? out : null;
+}
+
+function grouped(code) {
+  return code.replace(/(.{4})(?=.)/g, "$1-");
+}
+
+function hex(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i++) {
+    s += ("0" + bytes[i].toString(16)).slice(-2);
+  }
+  return s;
+}
+
+function b64url(bytes) {
+  var bin = "";
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sha256(text) {
+  var digest = await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(text));
+  return new Uint8Array(digest);
+}
+
+async function encryptForCode(code, plaintext) {
+  var topic = "litv-" + hex(await sha256("litv-topic:" + code)).slice(0, 32);
+  var keyBytes = await sha256("litv-key:" + code);
+  var key = await crypto.subtle.importKey(
+    "raw", keyBytes, { name: "AES-GCM" }, false, ["encrypt"]);
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var ct = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv }, key,
+    new TextEncoder().encode(plaintext)));
+  var joined = new Uint8Array(iv.length + ct.length);
+  joined.set(iv, 0);
+  joined.set(ct, iv.length);
+  return { topic: topic, message: "LITV1." + b64url(joined) };
+}
+
+function setStatus(text, cls) {
+  var el = $("status");
+  el.textContent = text;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+function setMode(next) {
+  mode = next;
+  $("tab-m3u").classList.toggle("active", next === "m3u");
+  $("tab-api").classList.toggle("active", next === "api");
+  $("pane-m3u").classList.toggle("hidden", next !== "m3u");
+  $("pane-api").classList.toggle("hidden", next !== "api");
+  setStatus("", "");
+}
+
+$("tab-m3u").addEventListener("click", function () { setMode("m3u"); });
+$("tab-api").addEventListener("click", function () { setMode("api"); });
+
+// Código vindo do QR code (fragmento) já preenche o campo.
+(function () {
+  var m = /[#&]c=([^&]+)/.exec(location.hash || "");
+  if (m) {
+    var code = normalizeCode(decodeURIComponent(m[1]));
+    if (code) $("code").value = grouped(code);
+  }
+})();
+
+$("send").addEventListener("click", async function () {
+  var btn = $("send");
+  var code = normalizeCode($("code").value);
+  if (!code) {
+    setStatus("Confira o código: são 20 letras/números, como aparece na tela do aplicativo.", "err");
+    return;
+  }
+  var payload;
+  if (mode === "m3u") {
+    var url = $("url").value.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      setStatus("Cole o link completo da lista, começando com http:// ou https://.", "err");
+      return;
+    }
+    payload = { v: 1, type: "m3u", url: url };
+  } else {
+    var server = $("server").value.trim();
+    var username = $("username").value.trim();
+    var password = $("password").value;
+    if (!server || !username || !password) {
+      setStatus("Preencha servidor, usuário e senha da API.", "err");
+      return;
+    }
+    payload = { v: 1, type: "api", server: server, username: username, password: password };
+  }
+
+  btn.disabled = true;
+  setStatus("Criptografando e enviando…", "");
+  try {
+    var sealed = await encryptForCode(code, JSON.stringify(payload));
+    var delivered = await publishToBridge(sealed.topic, sealed.message);
+    if (!delivered) throw new Error("bridge");
+    $("password").value = "";
+    setStatus("✅ Enviado! Olhe a tela do aplicativo: a configuração chega em alguns segundos e a lista carrega sozinha. Se o código já tiver vencido, gere um novo no aplicativo e envie de novo.", "ok");
+  } catch (e) {
+    setStatus("Não consegui enviar agora. Confira a internet do celular e toque em enviar de novo — o código continua valendo até vencer.", "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---- MQTT 3.1.1 mínimo sobre WebSocket seguro (sem biblioteca) ----
+// Publica nos dois brokers públicos; basta um aceitar. O aplicativo
+// assina os mesmos dois e apaga a mensagem retida ao ler.
+var BROKERS_WSS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt"
+];
+
+async function publishToBridge(topic, message) {
+  var ok = 0;
+  for (var i = 0; i < BROKERS_WSS.length; i++) {
+    try {
+      await mqttPublish(BROKERS_WSS[i], topic, message);
+      ok++;
+    } catch (e) { /* tenta o próximo broker */ }
+  }
+  return ok > 0;
+}
+
+function mqttPacket(header, body) {
+  var out = [header];
+  var remaining = body.length;
+  do {
+    var digit = remaining % 128;
+    remaining = Math.floor(remaining / 128);
+    if (remaining > 0) digit |= 0x80;
+    out.push(digit);
+  } while (remaining > 0);
+  return new Uint8Array(out.concat(Array.from(body)));
+}
+
+function mqttUtf(text) {
+  var bytes = new TextEncoder().encode(text);
+  var out = new Uint8Array(2 + bytes.length);
+  out[0] = (bytes.length >> 8) & 0xff;
+  out[1] = bytes.length & 0xff;
+  out.set(bytes, 2);
+  return out;
+}
+
+function concatBytes(parts) {
+  var total = 0;
+  parts.forEach(function (p) { total += p.length; });
+  var out = new Uint8Array(total);
+  var offset = 0;
+  parts.forEach(function (p) { out.set(p, offset); offset += p.length; });
+  return out;
+}
+
+function mqttPublish(url, topic, message) {
+  return new Promise(function (resolve, reject) {
+    var ws;
+    try {
+      ws = new WebSocket(url, "mqtt");
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    ws.binaryType = "arraybuffer";
+    var stage = "connect";
+    var timer = setTimeout(function () {
+      try { ws.close(); } catch (e) {}
+      reject(new Error("timeout"));
+    }, 12000);
+
+    ws.onopen = function () {
+      var clientId = "litv-web-" +
+        Math.random().toString(16).slice(2, 10);
+      var body = concatBytes([
+        mqttUtf("MQTT"),
+        new Uint8Array([4, 0x02, 0, 60]), // 3.1.1, clean, keepalive 60
+        mqttUtf(clientId)
+      ]);
+      ws.send(mqttPacket(0x10, body));
+    };
+
+    ws.onmessage = function (event) {
+      var data = new Uint8Array(event.data);
+      if (!data.length) return;
+      var type = (data[0] >> 4) & 0x0f;
+      if (stage === "connect" && type === 2) { // CONNACK
+        if (data.length < 4 || data[3] !== 0) {
+          clearTimeout(timer);
+          try { ws.close(); } catch (e) {}
+          reject(new Error("connack"));
+          return;
+        }
+        stage = "publish";
+        var payload = new TextEncoder().encode(message);
+        var body = concatBytes([
+          mqttUtf(topic),
+          new Uint8Array([0, 7]), // packet id (QoS 1)
+          payload
+        ]);
+        // PUBLISH QoS 1 + retained: o app recebe mesmo se assinar
+        // um instante depois, e apaga o retained ao ler.
+        ws.send(mqttPacket(0x33, body));
+      } else if (stage === "publish" && type === 4) { // PUBACK
+        stage = "done";
+        clearTimeout(timer);
+        try {
+          ws.send(new Uint8Array([0xe0, 0x00])); // DISCONNECT
+          ws.close();
+        } catch (e) {}
+        resolve();
+      }
+    };
+
+    ws.onerror = function () {
+      clearTimeout(timer);
+      reject(new Error("websocket"));
+    };
+    ws.onclose = function () {
+      if (stage !== "done") {
+        clearTimeout(timer);
+        reject(new Error("closed"));
+      }
+    };
+  });
+}
+</script>
+</body>
+</html>
