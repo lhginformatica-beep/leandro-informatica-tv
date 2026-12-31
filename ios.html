@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Leandro Informática TV — iPhone/iPad</title>
+<meta name="theme-color" content="#061a33">
+<link rel="manifest" href="manifest-ios.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Leandro TV">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#061a33,#0a2e5c);color:#fff;min-height:100vh}
+.wrap{max-width:900px;margin:auto;padding:16px 14px 40px}.logo{background:#fff;border:3px solid #d81f26;border-radius:16px;text-align:center;padding:10px}.logo img{max-height:120px;max-width:100%}
+h1{text-align:center;margin:14px 0 4px}.sub{text-align:center;color:#c7ddf5;margin:0 0 16px}
+.card{background:#0e3a6e;border:1px solid #155a9e;border-radius:16px;padding:16px;margin:14px 0}
+label{display:block;font-weight:700;margin:12px 0 6px}input{width:100%;padding:13px;font-size:16px;border-radius:10px;border:2px solid #155a9e;background:#061a33;color:#fff}
+button{cursor:pointer}.tabs,.row{display:flex;gap:10px;flex-wrap:wrap}.tab,.chip{flex:1;padding:12px;border-radius:10px;border:2px solid #155a9e;background:#061a33;color:#c7ddf5;font-weight:800}
+.tab.on,.chip.on{background:#d81f26;color:#fff;border-color:#d81f26}.send{width:100%;padding:15px;margin-top:16px;border:0;border-radius:12px;background:#d81f26;color:#fff;font-size:17px;font-weight:900}
+.hidden{display:none}.hint{color:#c7ddf5;font-size:14px;line-height:1.5}.warn{background:#5c1014;border:1px solid #d81f26}
+video{width:100%;background:#000;border-radius:14px;aspect-ratio:16/9}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.item{background:#0e3a6e;border:1px solid #155a9e;border-radius:14px;padding:10px;text-align:left;color:#fff}.item img{width:100%;height:90px;object-fit:contain;background:#fff;border-radius:9px}
+.item b{display:block;margin-top:8px;font-size:14px}.item span{color:#c7ddf5;font-size:12px}.status{margin:12px 0;color:#c7ddf5}
+a.btn{display:block;text-align:center;background:#1faa55;color:#fff;text-decoration:none;padding:14px;border-radius:12px;font-weight:900}
+</style></head><body><div class="wrap">
+<div class="logo"><img src="logo.png" alt="Leandro Informática & Consultoria"></div>
+<h1>Leandro Informática TV</h1><p class="sub">Versão para iPhone e iPad · TV ao vivo, filmes e séries</p>
+
+<div class="card"><h2>📱 Instalar no iPhone/iPad</h2>
+<ol class="hint"><li>Abra esta página no <strong>Safari</strong>.</li><li>Toque em <strong>Compartilhar</strong> (quadrado com seta).</li><li>Toque em <strong>Adicionar à Tela de Início</strong>.</li><li>Toque em <strong>Adicionar</strong>. O ícone fica na tela inicial e abre como aplicativo.</li></ol>
+<p class="hint">Sem custo e sem App Store. É um reprodutor: nenhum canal ou lista vem incluso; você adiciona a sua lista.</p></div>
+
+<div class="card warn"><h2>⚠️ Limite do iPhone/iPad</h2>
+<p class="hint">No iOS, a reprodução funciona melhor com canais em <strong>HLS (.m3u8)</strong>. Formatos como <strong>.ts puro, .mkv e .avi</strong> podem não abrir no Safari. Listas/servidores só em <strong>http</strong> também podem ser bloqueados pelo iPhone numa página https; nesses casos, peça ao suporte uma lista/servidor em <strong>https</strong> ou use Android/Android TV/Roku/Windows.</p></div>
+
+<div class="card" id="setup"><h2>Adicionar sua lista</h2>
+<div class="tabs"><button class="tab on" id="tabM3u">Link da lista</button><button class="tab" id="tabApi">API do painel</button></div>
+<div id="paneM3u"><label>Link M3U/M3U8</label><input id="url" type="url" placeholder="https://…/lista.m3u8"></div>
+<div id="paneApi" class="hidden"><label>Servidor</label><input id="server" type="url" placeholder="https://painel.exemplo:8080"><label>Usuário</label><input id="user" autocomplete="off"><label>Senha</label><input id="pass" type="password"></div>
+<button class="send" id="load">Carregar lista</button><div class="status" id="status"></div>
+<p class="hint">A lista fica salva só neste aparelho. Não compartilhe sua senha.</p></div>
+
+<div class="card hidden" id="playerCard"><h2 id="now">Reprodutor</h2><video id="video" controls playsinline></video><p class="hint" id="playHint"></p></div>
+
+<div class="card hidden" id="browse"><div class="row">
+<button class="chip on" data-sec="tv">📺 TV ao vivo</button><button class="chip" data-sec="filme">🎬 Filmes</button><button class="chip" data-sec="serie">🍿 Séries</button></div>
+<label>Buscar</label><input id="search" placeholder="Nome do canal, filme ou série">
+<div class="status" id="count"></div><div class="grid" id="grid"></div>
+<button class="send hidden" id="more">Mostrar mais</button></div>
+
+<p><a class="btn" href="https://wa.me/5521970542015">💬 Suporte no WhatsApp (21) 97054-2015</a></p>
+<p class="hint" style="text-align:center">Leandro Informática & Consultoria · Produtos e serviços · Windows e Linux</p>
+</div>
+<script>
+"use strict";const $=id=>document.getElementById(id);let items=[],sec="tv",shown=120,mode="m3u";
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw-ios.js").catch(()=>{});
+$("tabM3u").onclick=()=>setMode("m3u");$("tabApi").onclick=()=>setMode("api");
+function setMode(m){mode=m;$("tabM3u").classList.toggle("on",m==="m3u");$("tabApi").classList.toggle("on",m==="api");$("paneM3u").classList.toggle("hidden",m!=="m3u");$("paneApi").classList.toggle("hidden",m!=="api")}
+function listUrl(){if(mode==="m3u")return $("url").value.trim();const s=$("server").value.trim().replace(/\/+$/,"");return s+"/get.php?username="+encodeURIComponent($("user").value.trim())+"&password="+encodeURIComponent($("pass").value)+"&type=m3u_plus&output=m3u8"}
+function sectionOf(g,n){const t=(g+" "+n).toLowerCase();if(/s[eé]rie|season|temporada|s\d{1,2}e\d{1,3}/.test(t))return"serie";if(/filme|movie|vod|cinema/.test(t.toLowerCase()))return"filme";return"tv"}
+function parse(text){const out=[];let cur=null;for(const line of text.split(/\r?\n/)){if(line.startsWith("#EXTINF")){const name=line.slice(line.lastIndexOf(",")+1).trim();const logo=(line.match(/tvg-logo="([^"]*)"/)||[])[1]||"";const group=(line.match(/group-title="([^"]*)"/)||[])[1]||"Sem categoria";cur={name,logo,group,sec:sectionOf(group,name)}}else if(cur&&/^https?:\/\//.test(line.trim())){cur.url=line.trim();out.push(cur);cur=null}}return out}
+async function load(url){$("status").textContent="Carregando lista…";try{const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);items=parse(await r.text());if(!items.length)throw new Error("lista vazia ou formato não reconhecido");localStorage.setItem("litv-ios-url",url);$("browse").classList.remove("hidden");$("status").textContent="Lista carregada: "+items.length+" itens.";shown=120;render()}catch(e){$("status").textContent="Não consegui carregar ("+e.message+"). No iPhone, lista http ou servidor que bloqueia leitura pelo navegador pode falhar; tente https/API ou chame o suporte."}}
+$("load").onclick=()=>{const u=listUrl();if(u)load(u)};
+document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{sec=b.dataset.sec;document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b));shown=120;render()});
+$("search").oninput=()=>{shown=120;render()};$("more").onclick=()=>{shown+=120;render()};
+function render(){const q=$("search").value.trim().toLowerCase();const f=items.filter(i=>i.sec===sec&&(!q||i.name.toLowerCase().includes(q)));$("count").textContent=f.length+" itens nesta seção";$("grid").innerHTML="";f.slice(0,shown).forEach(i=>{const b=document.createElement("button");b.className="item";b.innerHTML=(i.logo?'<img loading="lazy" src="'+i.logo.replace(/"/g,"")+'" alt="">':"")+"<b></b><span></span>";b.querySelector("b").textContent=i.name;b.querySelector("span").textContent=i.group;b.onclick=()=>play(i);$("grid").appendChild(b)});$("more").classList.toggle("hidden",f.length<=shown)}
+function play(i){$("playerCard").classList.remove("hidden");$("now").textContent=i.name;const v=$("video");v.src=i.url;$("playHint").textContent=/\.m3u8($|\?)/i.test(i.url)?"Canal HLS: formato recomendado no iPhone.":"Se não abrir, pode ser formato não suportado no iOS (.ts/.mkv/.avi) ou servidor http bloqueado.";v.play().catch(()=>{});$("playerCard").scrollIntoView({behavior:"smooth"})}
+const saved=localStorage.getItem("litv-ios-url");if(saved){$("url").value=saved;load(saved)}
+</script></body></html>
