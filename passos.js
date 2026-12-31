@@ -18,7 +18,7 @@ document.getElementById('passos-fechar').onclick=function(){fundo.remove();};
 fundo.addEventListener('click',function(e){if(e.target===fundo)fundo.remove();});
 }
 document.addEventListener('click',function(e){
-var a=e.target.closest?e.target.closest('a'):null;if(!a)return;
+var a=e.target.closest?e.target.closest('a'):null;if(!a||a.closest('#passos-fundo'))return;
 var href=(a.getAttribute('href')||'').toLowerCase();
 if(href.indexOf('.apk')>-1){mostrar('android');}
 else if(href.indexOf('roku')>-1&&href.indexOf('.zip')>-1){mostrar('roku');}
